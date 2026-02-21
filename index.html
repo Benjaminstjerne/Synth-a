@@ -2,66 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Organic 3D Synth</title>
+<title>Organic Motion Synth</title>
 
 <style>
-html,body {
+html,body{
 margin:0;
 padding:0;
 overflow:hidden;
 background:black;
-}
-
-#hint{
-position:fixed;
-bottom:10px;
-left:10px;
-color:white;
-font-family:sans-serif;
-opacity:0.7;
+touch-action:none;
 }
 </style>
 </head>
 
 <body>
-<div id="hint">Klik for lyd · Træk musen</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160/build/three.min.js"></script>
 
 <script>
 
-// ================= AUDIO =================
+//////////////// AUDIO //////////////////
 
-class OrganicSynth {
+class OrganicSynth{
 
 constructor(){
 
-this.ctx = new (window.AudioContext||window.webkitAudioContext)();
+this.ctx=new (window.AudioContext||webkitAudioContext)();
 
-this.master = this.ctx.createGain();
-this.master.gain.value = 0.4;
+this.master=this.ctx.createGain();
+this.master.gain.value=0.45;
 this.master.connect(this.ctx.destination);
 
-this.osc = this.ctx.createOscillator();
-this.osc.type="sawtooth";
+this.osc=this.ctx.createOscillator();
+this.osc.type="triangle";
 
-this.filter = this.ctx.createBiquadFilter();
+this.filter=this.ctx.createBiquadFilter();
 this.filter.type="lowpass";
-this.filter.frequency.value=800;
 
-this.dist = this.ctx.createWaveShaper();
-this.dist.curve=this.makeDistortionCurve(250);
+this.dist=this.ctx.createWaveShaper();
+this.dist.curve=this.curve(200);
 
 this.delay=this.ctx.createDelay();
-this.delay.delayTime.value=0.25;
-
 this.feedback=this.ctx.createGain();
-this.feedback.gain.value=0.4;
-
 this.reverb=this.ctx.createConvolver();
+
+this.delay.delayTime.value=.3;
+this.feedback.gain.value=.35;
 this.reverb.buffer=this.impulse();
 
-// routing
 this.osc.connect(this.filter);
 this.filter.connect(this.dist);
 this.dist.connect(this.delay);
@@ -73,45 +61,40 @@ this.reverb.connect(this.master);
 this.osc.start();
 }
 
-makeDistortionCurve(k){
-let n=44100;
-let curve=new Float32Array(n);
+curve(k){
+let n=44100,c=new Float32Array(n);
 for(let i=0;i<n;i++){
 let x=i*2/n-1;
-curve[i]=(3+k)*x*20*Math.PI/(Math.PI+k*Math.abs(x));
+c[i]=(3+k)*x*20*Math.PI/(Math.PI+k*Math.abs(x));
 }
-return curve;
+return c;
 }
 
 impulse(){
-let rate=this.ctx.sampleRate;
-let len=rate*2;
-let buf=this.ctx.createBuffer(2,len,rate);
-
+let r=this.ctx.sampleRate,l=r*2,b=this.ctx.createBuffer(2,l,r);
 for(let c=0;c<2;c++){
-let data=buf.getChannelData(c);
-for(let i=0;i<len;i++){
-data[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
-}}
-return buf;
+let d=b.getChannelData(c);
+for(let i=0;i<l;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/l,2);
+}
+return b;
 }
 
-set(freq,open,chaos){
-this.osc.frequency.setTargetAtTime(freq,0,0.01);
-this.filter.frequency.setTargetAtTime(200+open*4000,0,0.05);
-this.delay.delayTime.value=chaos*0.6;
+set(f,o,m){
+this.osc.frequency.setTargetAtTime(f,0,.08);
+this.filter.frequency.setTargetAtTime(200+o*5000,0,.1);
+this.delay.delayTime.value=m*.6;
 }
 
 }
-
-// ================= THREE =================
 
 const synth=new OrganicSynth();
+
+//////////////// THREE //////////////////
 
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0x000000,2,8);
 
-const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,100);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,100);
 camera.position.z=4;
 
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -119,12 +102,12 @@ renderer.setSize(innerWidth,innerHeight);
 document.body.appendChild(renderer.domElement);
 
 const geo=new THREE.IcosahedronGeometry(1,5);
-const basePositions=geo.attributes.position.array.slice();
+const base=geo.attributes.position.array.slice();
 
 const mat=new THREE.MeshStandardMaterial({
-color:0xff77cc,
-roughness:0.35,
-metalness:0.15
+color:0xff66cc,
+roughness:.35,
+metalness:.2
 });
 
 const mesh=new THREE.Mesh(geo,mat);
@@ -133,20 +116,34 @@ scene.add(mesh);
 scene.add(new THREE.PointLight(0xffffff,2,10));
 scene.add(new THREE.AmbientLight(0x333333));
 
-let mouse={x:0.5,y:0.5};
+//////////////// INTERACTION //////////////////
 
-addEventListener("mousemove",e=>{
-mouse.x=e.clientX/innerWidth;
-mouse.y=1-e.clientY/innerHeight;
+let target={x:.5,y:.5,z:0};
+let smooth={x:.5,y:.5,z:0};
+
+function lerp(a,b,t){return a+(b-a)*t;}
+
+addEventListener("pointermove",e=>{
+target.x=e.clientX/innerWidth;
+target.y=1-e.clientY/innerHeight;
 });
 
-addEventListener("mousedown",()=>{
+addEventListener("pointerdown",()=>{
 synth.ctx.resume();
 });
 
-addEventListener("touchstart",()=>{
-synth.ctx.resume();
+
+// mobile motion
+
+if(window.DeviceMotionEvent){
+window.addEventListener("devicemotion",e=>{
+if(e.rotationRate){
+target.x+=e.rotationRate.gamma*.0005;
+target.y+=e.rotationRate.beta*.0005;
+target.z=e.accelerationIncludingGravity.z*.001;
+}
 });
+}
 
 addEventListener("resize",()=>{
 camera.aspect=innerWidth/innerHeight;
@@ -154,27 +151,32 @@ camera.updateProjectionMatrix();
 renderer.setSize(innerWidth,innerHeight);
 });
 
-// ================= ORGANIC LOOP =================
+//////////////// LOOP //////////////////
 
 function animate(t){
 
 requestAnimationFrame(animate);
 
-let freq=80+mouse.x*900;
-let openness=mouse.y;
-let chaos=Math.sin(t*0.001)*0.5+0.5;
+// smooth motion
+smooth.x=lerp(smooth.x,target.x,.05);
+smooth.y=lerp(smooth.y,target.y,.05);
+smooth.z=lerp(smooth.z,target.z,.05);
 
-synth.set(freq,openness,chaos);
+let freq=60+smooth.x*1000;
+let open=smooth.y;
+let chaos=Math.abs(smooth.z)+Math.sin(t*.001)*.3;
 
-// vertex breathing
+synth.set(freq,open,chaos);
+
+// organic deformation
 let pos=geo.attributes.position.array;
 for(let i=0;i<pos.length;i++){
-pos[i]=basePositions[i]*(1+Math.sin(t*0.002+i)*0.02*chaos);
+pos[i]=base[i]*(1+Math.sin(t*.002+i)*.025*chaos);
 }
 geo.attributes.position.needsUpdate=true;
 
-mesh.rotation.x+=0.002;
-mesh.rotation.y+=0.003;
+mesh.rotation.x+=.002+smooth.y*.01;
+mesh.rotation.y+=.003+smooth.x*.01;
 
 renderer.render(scene,camera);
 }
